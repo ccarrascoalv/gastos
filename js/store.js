@@ -30,6 +30,8 @@ function vacio() {
       { desc: 'Seguro', importe: -52, cat: 'GASTO_FIJO' },
     ],
     movimientos: [],
+    borrados: {},      // id -> fecha de borrado (para sincronizar borrados)
+    modConfig: 0,      // última modificación de categorías / fijos
     ajustes: { ultimaCopia: null, periodoActual: null },
   };
 }
@@ -50,11 +52,22 @@ function normalizar(d) {
   if (!Array.isArray(out.categorias) || !out.categorias.length) out.categorias = base.categorias;
   if (!Array.isArray(out.fijos)) out.fijos = base.fijos;
   if (!Array.isArray(out.movimientos)) out.movimientos = [];
+  if (!out.borrados || typeof out.borrados !== 'object') out.borrados = {};
   return out;
 }
 
+let alCambiar = null;
+/** Registra una función que se llama tras cada cambio hecho por el usuario (la usa la sincronización). */
+export function onCambio(fn) { alCambiar = fn; }
+function guardarLocal() { localStorage.setItem(KEY, JSON.stringify(data)); }
 export function guardar() {
-  localStorage.setItem(KEY, JSON.stringify(data));
+  guardarLocal();
+  alCambiar?.();
+}
+/** Marca categorías / fijos como modificados y guarda. */
+export function tocarConfig() {
+  data.modConfig = Date.now();
+  guardar();
 }
 
 export function hayDatos() { return data.movimientos.length > 0; }
@@ -116,7 +129,7 @@ export const movsDe = (p) => data.movimientos.filter((m) => m.periodo === p);
 // ---------- altas / bajas ----------
 /** Añade un movimiento. Si es una NÓMINA que corresponde a un mes posterior al actual, abre mes nuevo. */
 export function anadir(mov) {
-  const m = { id: uid(), extra: false, ...mov, importe: r2(mov.importe) };
+  const m = { id: uid(), extra: false, ...mov, importe: r2(mov.importe), mod: Date.now() };
   let nuevoPeriodo = null;
   if (!m.periodo) {
     const actual = periodoActual();
@@ -133,18 +146,21 @@ export function anadir(mov) {
 export function actualizar(id, cambios) {
   const m = data.movimientos.find((x) => x.id === id);
   if (!m) return;
-  Object.assign(m, cambios, cambios.importe != null ? { importe: r2(cambios.importe) } : {});
+  Object.assign(m, cambios, cambios.importe != null ? { importe: r2(cambios.importe) } : {}, { mod: Date.now() });
   guardar();
 }
 export function borrar(id) {
   const i = data.movimientos.findIndex((x) => x.id === id);
   if (i < 0) return null;
   const [m] = data.movimientos.splice(i, 1);
+  data.borrados[id] = Date.now();
   guardar();
   return { m, i };
 }
 export function restaurar({ m, i }) {
-  data.movimientos.splice(i, 0, m);
+  delete data.borrados[m.id];
+  m.mod = Date.now();
+  data.movimientos.splice(Math.min(i, data.movimientos.length), 0, m);
   guardar();
 }
 
@@ -247,9 +263,47 @@ export function validarImport(obj) {
   }
   return normalizar(obj);
 }
+/** Sustituye todos los datos (importar copia / borrar todo). Los cambios se propagan al sincronizar. */
 export function reemplazarTodo(nuevo) {
-  data = nuevo;
+  const ahora = Date.now();
+  const borrados = { ...data.borrados, ...nuevo.borrados };
+  const ids = new Set(nuevo.movimientos.map((m) => m.id));
+  for (const m of data.movimientos) if (!ids.has(m.id)) borrados[m.id] = ahora;
+  for (const m of nuevo.movimientos) { m.mod = ahora; delete borrados[m.id]; }
+  data = { ...nuevo, borrados, modConfig: ahora };
   guardar();
+}
+
+/**
+ * Fusiona los datos remotos con los locales, movimiento a movimiento:
+ * gana la versión modificada más tarde y los borrados se respetan.
+ * Devuelve el JSON resultante (el que debe quedar en el remoto).
+ */
+export function fusionar(remoto) {
+  const r = normalizar(remoto || {});
+  const borrados = { ...r.borrados };
+  for (const [id, t] of Object.entries(data.borrados)) borrados[id] = Math.max(borrados[id] || 0, t);
+  const porId = new Map();
+  for (const m of [...r.movimientos, ...data.movimientos]) {
+    const e = porId.get(m.id);
+    if (!e || (m.mod || 0) > (e.mod || 0)) porId.set(m.id, m);
+  }
+  const movimientos = [...porId.values()].filter((m) => !(borrados[m.id] >= (m.mod || 0)));
+  const configRemota = (r.modConfig || 0) > (data.modConfig || 0);
+  const maxStr = (a, b) => (!a ? b : !b ? a : a > b ? a : b);
+  data = {
+    ...data,
+    movimientos, borrados,
+    categorias: configRemota ? r.categorias : data.categorias,
+    fijos: configRemota ? r.fijos : data.fijos,
+    modConfig: Math.max(r.modConfig || 0, data.modConfig || 0),
+    ajustes: {
+      ultimaCopia: maxStr(r.ajustes.ultimaCopia, data.ajustes.ultimaCopia),
+      periodoActual: maxStr(r.ajustes.periodoActual, data.ajustes.periodoActual),
+    },
+  };
+  guardarLocal();
+  return JSON.stringify(data, null, 1);
 }
 export function diasDesdeCopia() {
   const u = data.ajustes.ultimaCopia;

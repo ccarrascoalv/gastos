@@ -1,6 +1,7 @@
 import * as S from './store.js';
 import { barrasMensuales } from './charts.js';
 import { abrirEditor, abrirFijos, parseImporte } from './add.js';
+import * as Sync from './sync.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -147,13 +148,13 @@ function vistaMes() {
   for (const m of lista) { if (!porDia.has(m.fecha)) porDia.set(m.fecha, []); porDia.get(m.fecha).push(m); }
 
   const dias = S.diasDesdeCopia();
-  const avisoCopia = S.hayDatos() && dias > 30
+  const avisoCopia = !Sync.activa() && S.hayDatos() && dias > 30
     ? `<button class="aviso-copia" data-a="copia">💾 ${dias === Infinity ? 'Aún no has hecho ninguna copia' : `Última copia hace ${dias} días`}. <u>Hacer copia</u></button>` : '';
 
   view.innerHTML = `
     <header class="mes-head">
       <button class="nav" data-a="prev" ${i <= 0 ? 'disabled' : ''} aria-label="Mes anterior">‹</button>
-      <div class="mes-tit"><h1>${S.etiquetaPeriodo(ui.periodo)}</h1><small>${rango} · ${movs.length} mov.</small></div>
+      <div class="mes-tit"><h1>${S.etiquetaPeriodo(ui.periodo)}</h1><small>${rango} · ${movs.length} mov.</small><small class="sync-txt" data-sync></small></div>
       <button class="nav" data-a="next" ${i >= ps.length - 1 ? 'disabled' : ''} aria-label="Mes siguiente">›</button>
     </header>
     ${avisoCopia}
@@ -179,8 +180,10 @@ function vistaMes() {
     </section>
     ${S.hayDatos() ? '' : `<section class="card bienvenida">
       <h2>👋 Bienvenido</h2>
-      <p>¿Tienes ya tus movimientos del Excel? Importa el archivo <b>movimientos-import.json</b> para traer todo tu histórico.</p>
-      <button class="primario" data-a="importar">Importar mis datos</button>
+      <p>¿Ya usas la app en otro dispositivo? Conecta la sincronización y aparecerán tus datos.</p>
+      <button class="primario" data-v="ajustes">Conectar sincronización</button>
+      <p>¿Primera vez? Importa el archivo <b>movimientos-import.json</b> con tu histórico del Excel.</p>
+      <button class="secundario" data-a="importar">Importar desde archivo</button>
     </section>`}`;
 
   view.querySelectorAll('.movs').forEach(activarDeslizar);
@@ -286,9 +289,10 @@ function vistaAjustes() {
   const catsOpts = (sel) => S.data.categorias.map((c) => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${c.emoji} ${esc(c.nombre)}</option>`).join('');
   view.innerHTML = `
     <header class="top"><h1>Ajustes</h1></header>
+    ${seccionSync()}
     <section class="card">
-      <h2>💾 Copia de seguridad</h2>
-      <p class="muted">Tus datos viven <b>solo en este iPhone</b>. Guarda una copia en iCloud Drive de vez en cuando.
+      <h2>💾 Copia en archivo</h2>
+      <p class="muted">${Sync.activa() ? 'Con la sincronización ya tienes copia en GitHub (con historial). Esto es por si quieres un archivo aparte.' : 'Sin sincronización, tus datos viven <b>solo en este dispositivo</b>. Guarda una copia en iCloud Drive de vez en cuando.'}
         ${d === Infinity ? 'Aún no has hecho ninguna.' : `Última: hace ${d} día${d === 1 ? '' : 's'}.`}</p>
       <div class="botones">
         <button class="primario" data-a="copia">Exportar copia</button>
@@ -330,6 +334,90 @@ function vistaAjustes() {
 
   view.addEventListener('change', guardarAjuste);
 }
+// ---------- sincronización ----------
+function hace(iso) {
+  if (!iso) return '';
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return 'ahora';
+  if (s < 3600) return `hace ${Math.round(s / 60)} min`;
+  if (s < 86400) return `hace ${Math.round(s / 3600)} h`;
+  return `hace ${Math.round(s / 86400)} d`;
+}
+function textoSync(e = Sync.getEstado()) {
+  switch (e.fase) {
+    case 'ok': return `☁︎ Sincronizado ${hace(e.ultima)}`;
+    case 'sync': case 'pendiente': return '↻ Sincronizando…';
+    case 'offline': return '☁︎ Sin conexión: se sincroniza al volver la red';
+    case 'error': return `⚠︎ ${e.msg}`;
+    default: return '';
+  }
+}
+function pintarSync(e) {
+  document.querySelectorAll('[data-sync]').forEach((n) => {
+    n.textContent = textoSync(e);
+    n.dataset.fase = e.fase;
+  });
+}
+Sync.suscribir(pintarSync);
+Sync.onCambiosRemotos(() => {
+  // no repintar mientras se escribe en un campo de la vista
+  if (view.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  render();
+});
+
+function seccionSync() {
+  if (Sync.activa()) {
+    return `<section class="card">
+      <h2>☁️ Sincronización</h2>
+      <p class="muted">Conectado a <b>${esc(Sync.repo())}</b>.<br><span data-sync></span></p>
+      <div class="botones">
+        <button class="secundario" data-a="sync-ya">Sincronizar ahora</button>
+        <button class="secundario" data-a="sync-codigo">Copiar código para otro dispositivo</button>
+      </div>
+      <p class="nota">El código incluye tu token: pégalo solo en tus dispositivos.</p>
+      <button class="txt bloque" data-a="sync-off">Desconectar este dispositivo</button>
+    </section>`;
+  }
+  return `<section class="card">
+    <h2>☁️ Sincronización</h2>
+    <p class="muted">Guarda tus datos en un repositorio <b>privado</b> de GitHub para tenerlos en el iPhone y en el PC. Sigue funcionando sin conexión.</p>
+    <details class="ayuda"><summary>¿Cómo lo configuro? (una sola vez)</summary>
+      <ol>
+        <li>En GitHub crea un repositorio <b>privado</b> vacío, p. ej. <code>gastos-datos</code>.</li>
+        <li>Ve a <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
+        <li>Pon caducidad larga, en <i>Repository access</i> elige <b>Only select repositories</b> → <code>gastos-datos</code>, y en <i>Permissions</i> da a <b>Contents</b> el permiso <b>Read and write</b>.</li>
+        <li>Copia el token y pégalo aquí junto al repositorio.</li>
+        <li>En tu otro dispositivo usa <b>“Copiar código para otro dispositivo”</b>: te ahorras volver a escribir el token.</li>
+      </ol>
+    </details>
+    <input id="sync-repo" class="campo" placeholder="usuario/gastos-datos" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <input id="sync-token" class="campo" type="password" placeholder="Token (github_pat_…) o código de conexión" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <p class="error" id="sync-err" hidden></p>
+    <button class="primario" data-a="sync-on">Conectar</button>
+  </section>`;
+}
+async function conectarSync(btn) {
+  const err = $('#sync-err', view);
+  let repo = $('#sync-repo', view).value;
+  let token = $('#sync-token', view).value;
+  const codigo = Sync.leerCodigo(token) || Sync.leerCodigo(repo);
+  if (codigo) ({ repo, token } = codigo);
+  err.hidden = true;
+  btn.disabled = true;
+  btn.textContent = 'Conectando…';
+  try {
+    await Sync.conectar(repo, token);
+    ui.periodo = S.periodoActual();
+    ir(S.hayDatos() ? 'mes' : 'ajustes');
+    toast(`✅ Sincronizado con ${esc(Sync.repo())}`);
+  } catch (e) {
+    err.textContent = e.message;
+    err.hidden = false;
+    btn.disabled = false;
+    btn.textContent = 'Conectar';
+  }
+}
+
 function guardarAjuste(e) {
   const t = e.target;
   if (t.dataset.ci != null) {
@@ -338,7 +426,7 @@ function guardarAjuste(e) {
       const v = parseImporte(t.value);
       c.presupuesto = v > 0 ? v : null;
     } else if (t.value.trim()) c[t.dataset.k] = t.value.trim();
-    S.guardar();
+    S.tocarConfig();
     toast('Guardado');
   }
   if (t.dataset.fi != null) {
@@ -350,7 +438,7 @@ function guardarAjuste(e) {
       f.cat = t.value;
       f.importe = Math.abs(f.importe) * (S.cat(f.cat).tipo === 'ingreso' ? 1 : -1);
     } else if (t.value.trim()) f.desc = t.value.trim();
-    S.guardar();
+    S.tocarConfig();
     toast('Guardado');
   }
 }
@@ -399,6 +487,7 @@ function render() {
   document.querySelectorAll('.tabbar [data-v]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.v === ui.vista)));
   view.removeEventListener('change', guardarAjuste);
   ({ mes: vistaMes, resumen: vistaResumen, buscar: vistaBuscar, ajustes: vistaAjustes })[ui.vista]();
+  pintarSync(Sync.getEstado());
 }
 
 document.addEventListener('click', (e) => {
@@ -416,7 +505,7 @@ document.addEventListener('click', (e) => {
     $('.lista-card', view)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     return;
   }
-  if (b.dataset.quitar != null) { S.data.fijos.splice(+b.dataset.quitar, 1); S.guardar(); return render(); }
+  if (b.dataset.quitar != null) { S.data.fijos.splice(+b.dataset.quitar, 1); S.tocarConfig(); return render(); }
   switch (b.dataset.a) {
     case 'add': return abrirEditor({ onHecho });
     case 'prev': return mover(-1);
@@ -426,20 +515,30 @@ document.addEventListener('click', (e) => {
     case 'copia': return hacerCopia();
     case 'csv': return compartirArchivo(`gastos-${sello()}.csv`, S.exportarCSV(), 'text/csv');
     case 'importar': return importar();
+    case 'sync-on': return conectarSync(b);
+    case 'sync-ya': return Sync.sincronizar();
+    case 'sync-codigo':
+      navigator.clipboard?.writeText(Sync.codigoConexion())
+        .then(() => toast('Código copiado. Pégalo en Ajustes del otro dispositivo.'))
+        .catch(() => prompt('Copia este código:', Sync.codigoConexion()));
+      return;
+    case 'sync-off':
+      if (confirm('¿Desconectar? Los datos se quedan en este dispositivo y en GitHub, pero dejarán de sincronizarse aquí.')) { Sync.desconectar(); render(); }
+      return;
     case 'nuevacat': {
       const nombre = prompt('Nombre de la categoría');
       if (!nombre?.trim()) return;
       const tipo = confirm('¿Es una categoría de INGRESOS? (Aceptar = ingreso, Cancelar = gasto)') ? 'ingreso' : 'gasto';
       S.data.categorias.push({ id: 'C_' + S.uid(), nombre: nombre.trim(), emoji: '🏷️', tipo, presupuesto: null });
-      S.guardar(); return render();
+      S.tocarConfig(); return render();
     }
     case 'nuevofijo':
       S.data.fijos.push({ desc: 'Nuevo', importe: -1, cat: 'GASTO_FIJO' });
-      S.guardar(); render();
+      S.tocarConfig(); render();
       return view.querySelector('#fijos li:last-child .nombre-in')?.select();
     case 'borrartodo':
       if (confirm('¿Borrar TODOS los movimientos de este iPhone? Haz antes una copia.') && confirm('¿Seguro? No se puede deshacer.')) {
-        S.reemplazarTodo(S.validarImport({ movimientos: [] }));
+        S.reemplazarTodo(S.validarImport({ ...S.data, movimientos: [] }));
         ui.periodo = S.periodoActual(); render();
       }
       return;
