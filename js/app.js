@@ -1,6 +1,6 @@
 import * as S from './store.js';
 import { barrasMensuales } from './charts.js';
-import { abrirEditor, abrirFijos, parseImporte } from './add.js';
+import { abrirEditor, abrirFijos, parseImporte, cerrarConAnimacion } from './add.js';
 import * as Sync from './sync.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -154,7 +154,8 @@ function vistaMes() {
   view.innerHTML = `
     <header class="mes-head">
       <button class="nav" data-a="prev" ${i <= 0 ? 'disabled' : ''} aria-label="Mes anterior">‹</button>
-      <div class="mes-tit"><h1>${S.etiquetaPeriodo(ui.periodo)}</h1><small>${rango} · ${movs.length} mov.</small><small class="sync-txt" data-sync></small></div>
+      <div class="mes-tit"><h1><button class="titulo-mes" data-a="elegir-mes" aria-label="Elegir mes">${S.etiquetaPeriodo(ui.periodo)}</button></h1><small>${rango} · ${movs.length} mov.</small><small class="sync-txt" data-sync></small>
+        ${ui.periodo !== S.periodoActual() ? '<button class="chip-hoy" data-a="mes-actual">↩ Ir al mes actual</button>' : ''}</div>
       <button class="nav" data-a="next" ${i >= ps.length - 1 ? 'disabled' : ''} aria-label="Mes siguiente">›</button>
     </header>
     ${avisoCopia}
@@ -197,6 +198,44 @@ function vistaMes() {
     if (Math.abs(d) > 50) mover(d < 0 ? 1 : -1);
   });
 }
+// Hoja para saltar a cualquier mes
+function abrirSelectorMes() {
+  const ps = new Set(S.periodos());
+  const lista = [...ps];
+  const anios = [];
+  for (let a = +lista.at(-1).slice(0, 4); a >= +lista[0].slice(0, 4); a--) anios.push(String(a));
+  const root = document.createElement('div');
+  root.className = 'modal abajo';
+  root.innerHTML = `
+    <div class="modal-card hoja" role="dialog" aria-label="Ir a un mes">
+      <div class="asa"></div>
+      <h2>Ir a un mes</h2>
+      ${anios.map((a) => `
+        <section class="selector-anio" data-anio-sel="${a}">
+          <div class="etq">${a}</div>
+          <div class="selector-mes">${S.MESES.map((nombre, k) => {
+            const p = `${a}-${String(k + 1).padStart(2, '0')}`;
+            if (!ps.has(p)) return `<button disabled>${nombre.slice(0, 3)}<small>&nbsp;</small></button>`;
+            const t = S.totales(S.movsDe(p));
+            return `<button data-ir="${p}" aria-current="${p === ui.periodo}">${nombre.slice(0, 3)}<small class="${t.balance > 0 ? 'pos' : ''}">${S.eur0(t.balance)}</small></button>`;
+          }).join('')}</div>
+        </section>`).join('')}
+      <button class="txt bloque" data-cerrar>Cerrar</button>
+    </div>`;
+  document.body.append(root);
+  if (ui.periodo.slice(0, 4) !== anios[0]) root.querySelector(`[data-anio-sel="${ui.periodo.slice(0, 4)}"]`)?.scrollIntoView({ block: 'start' });
+  root.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (e.target === root || b?.hasAttribute('data-cerrar')) return cerrarConAnimacion(root);
+    if (b?.dataset.ir) {
+      ui.periodo = b.dataset.ir; ui.filtroCat = null;
+      cerrarConAnimacion(root);
+      render(); window.scrollTo(0, 0);
+    }
+  });
+}
+
 function mover(n) {
   const ps = S.periodos();
   const i = ps.indexOf(ui.periodo) + n;
@@ -510,6 +549,8 @@ document.addEventListener('click', (e) => {
   switch (b.dataset.a) {
     case 'add': return abrirEditor({ onHecho });
     case 'prev': return mover(-1);
+    case 'elegir-mes': return abrirSelectorMes();
+    case 'mes-actual': ui.periodo = S.periodoActual(); ui.filtroCat = null; return render();
     case 'next': return mover(1);
     case 'nofiltro': ui.filtroCat = null; return render();
     case 'fijos': return abrirFijos({ onHecho: (a) => { render(); if (a.length) toast(`Añadidos ${a.length} gastos fijos`); } });

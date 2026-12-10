@@ -14,7 +14,7 @@ export function parseImporte(txt) {
 }
 const fmtInput = (n) => String(r2(Math.abs(n))).replace('.', ',');
 
-function cerrarConAnimacion(nodo) {
+export function cerrarConAnimacion(nodo) {
   nodo.classList.add('saliendo');
   document.activeElement?.blur();
   setTimeout(() => nodo.remove(), 220);

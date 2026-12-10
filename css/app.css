@@ -281,3 +281,17 @@ body:has(.modal) #toast.visible { transform: translate(-50%, 0); }
 .ayuda ol { margin: 0 0 4px; padding-left: 20px; line-height: 1.5; }
 .ayuda code { background: var(--card-2); padding: 1px 5px; border-radius: 5px; font-size: 13px; }
 .card .campo { background: var(--card-2); }
+
+/* selector de mes */
+.mes-tit h1 { line-height: 1.15; }
+.titulo-mes { font: inherit; letter-spacing: inherit; padding: 2px 6px; border-radius: 10px; }
+.titulo-mes::after { content: " ▾"; font-size: .5em; color: var(--accent); vertical-align: middle; }
+.titulo-mes:active { background: var(--accent-soft); }
+.chip-hoy { display: inline-block; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--accent); background: var(--accent-soft); padding: 5px 11px; border-radius: 999px; }
+.selector-anio .etq { margin-top: 10px; }
+.selector-mes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.selector-mes button { display: grid; gap: 2px; justify-items: center; padding: 10px 4px; border-radius: 12px; background: var(--card-2); font-size: 15px; font-weight: 600; border: 1.5px solid transparent; }
+.selector-mes button small { font-size: 11px; font-weight: 500; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.selector-mes button small.pos { color: var(--pos); }
+.selector-mes button:disabled { opacity: .3; }
+.selector-mes button[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
