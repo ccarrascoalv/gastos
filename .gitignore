@@ -1,0 +1,6 @@
+# Tus datos NUNCA van al repositorio
+privado/
+*.xlsx
+movimientos*.json
+gastos-copia*.json
+*.csv
