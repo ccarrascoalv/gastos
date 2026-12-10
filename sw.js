@@ -1,5 +1,5 @@
 // Cachea la app para que funcione sin conexión. Sube VERSION al publicar cambios.
-const VERSION = 'gastos-v6';
+const VERSION = 'gastos-v7';
 const ARCHIVOS = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/store.js', 'js/charts.js', 'js/add.js', 'js/sync.js',

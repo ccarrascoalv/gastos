@@ -16,7 +16,8 @@ Web app personal para apuntar gastos e ingresos desde el iPhone. Los meses van d
 1. Crea en GitHub un repositorio **privado** vacío, por ejemplo `gastos-datos`.
 2. Ve a GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → Generate new token.
    - En *Repository access*, elige **Only select repositories** → `gastos-datos`.
-   - En *Permissions → Repository permissions*, da a **Contents** el permiso **Read and write**.
+   - En *Permissions* (pestaña **Repositories**), pulsa **+ Add permissions**, busca **Contents** y cambia su desplegable de *Read-only* a **Read and write**. *Metadata (Read-only)* se añade solo.
+   - Pulsa **Generate token** y cópialo en ese momento: GitHub no lo vuelve a mostrar.
 3. En la app, ve a **Ajustes → Sincronización**, pon `usuario/gastos-datos` y el token, y pulsa **Conectar**.
 4. En el otro dispositivo, usa **Copiar código para otro dispositivo** en el primero y pega el código en el campo del token.
 

@@ -385,7 +385,8 @@ function seccionSync() {
       <ol>
         <li>En GitHub crea un repositorio <b>privado</b> vacío, p. ej. <code>gastos-datos</code>.</li>
         <li>Ve a <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token</b>.</li>
-        <li>Pon caducidad larga, en <i>Repository access</i> elige <b>Only select repositories</b> → <code>gastos-datos</code>, y en <i>Permissions</i> da a <b>Contents</b> el permiso <b>Read and write</b>.</li>
+        <li>Pon caducidad larga y, en <i>Repository access</i>, elige <b>Only select repositories</b> → <code>gastos-datos</code>.</li>
+        <li>En <i>Permissions</i> (pestaña <b>Repositories</b>) pulsa <b>+ Add permissions</b>, busca <b>Contents</b> y cámbialo de Read-only a <b>Read and write</b>. <i>Metadata</i> se añade solo. Pulsa <b>Generate token</b> y cópialo: solo se muestra una vez.</li>
         <li>Copia el token y pégalo aquí junto al repositorio.</li>
         <li>En tu otro dispositivo usa <b>“Copiar código para otro dispositivo”</b>: te ahorras volver a escribir el token.</li>
       </ol>
